@@ -91,3 +91,5 @@ jobs:
           projectId: "${{ vars.FIREBASE_PROJECT_ID_SLIM }}"
           entryPoint: ./slim
           channelId: live
+          # firebase-tools 15.34.1 fails with 403 on serviceusage.services.get
+          firebaseToolsVersion: 15.34.0

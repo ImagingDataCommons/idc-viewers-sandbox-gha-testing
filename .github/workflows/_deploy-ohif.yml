@@ -59,6 +59,12 @@ jobs:
           cd Viewers
           git checkout "${{ inputs.viewers_branch }}"
 
+      - name: Clone add-ons
+        if: inputs.link_addons
+        run: |
+          git clone https://github.com/ImagingDataCommons/ohif-gcp-mode.git
+          git clone https://github.com/ImagingDataCommons/ohif-gcp-extension.git
+
       - name: Detect package manager
         id: detect-pm
         run: |
@@ -68,13 +74,25 @@ jobs:
             PNPM_VERSION=$(grep -oP '"packageManager":\s*"pnpm@\K[^"]+' package.json || echo "11")
             echo "pnpm_version=$PNPM_VERSION" >> "$GITHUB_OUTPUT"
             NODE_VERSION=$(grep -oP '"node":\s*">=\K[0-9]+' package.json || echo "24")
-            echo "node_version=$NODE_VERSION" >> "$GITHUB_OUTPUT"
             echo "Detected: pnpm@$PNPM_VERSION, Node >= $NODE_VERSION"
           else
             echo "manager=yarn" >> "$GITHUB_OUTPUT"
-            echo "node_version=20" >> "$GITHUB_OUTPUT"
+            NODE_VERSION=20
             echo "Detected: Yarn Classic, Node >= 20"
           fi
+
+          # Add-ons may require a newer Node than the viewer (e.g. engines.node >=24)
+          for addon in ../ohif-gcp-mode ../ohif-gcp-extension; do
+            if [ -f "$addon/package.json" ]; then
+              ADDON_NODE=$(grep -oP '"node":\s*">=\K[0-9]+' "$addon/package.json" || echo "0")
+              if [ "$ADDON_NODE" -gt "$NODE_VERSION" ]; then
+                echo "$(basename "$addon") requires Node >= $ADDON_NODE"
+                NODE_VERSION=$ADDON_NODE
+              fi
+            fi
+          done
+          echo "node_version=$NODE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "Using Node $NODE_VERSION"
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -527,17 +545,15 @@ jobs:
             pnpm install --frozen-lockfile
           fi
 
-      - name: Clone and install ohif-gcp-mode
+      - name: Install ohif-gcp-mode
         if: inputs.link_addons
         run: |
-          git clone https://github.com/ImagingDataCommons/ohif-gcp-mode.git
           cd ohif-gcp-mode
           yarn install --frozen-lockfile
 
-      - name: Clone and install ohif-gcp-extension
+      - name: Install ohif-gcp-extension
         if: inputs.link_addons
         run: |
-          git clone https://github.com/ImagingDataCommons/ohif-gcp-extension.git
           cd ohif-gcp-extension
           yarn install --frozen-lockfile
 
@@ -582,3 +598,5 @@ jobs:
           projectId: "${{ vars.FIREBASE_PROJECT_ID }}"
           entryPoint: ./Viewers
           channelId: live
+          # firebase-tools 15.34.1 fails with 403 on serviceusage.services.get
+          firebaseToolsVersion: 15.34.0
